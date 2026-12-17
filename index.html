@@ -1006,6 +1006,10 @@ importOk:'{n} neue(n) Prompt(s) importiert.',importFail:'Diese Datei konnte nich
 };
 function G(){return GEN[curLang];}
 var curLang=(function(){try{var s=localStorage.getItem('pp-lang');if(s&&UI[s])return s;}catch(e){}var n=((typeof navigator!=='undefined'&&navigator.language)||'en').slice(0,2);return UI[n]?n:'en';})();
+/* Honest save feedback: warn once per failure episode; any successful save resets it. */
+var saveFailWarned=false;
+function warnSaveFail(){if(saveFailWarned)return;saveFailWarned=true;alert((G().msgs&&G().msgs.saveFail)||'Could not save on this device (storage full or blocked). Copy your prompt to keep it.');}
+function noteSaveOk(){saveFailWarned=false;}
 function buildChips(){
   var chipsEl=document.getElementById('chips');if(!chipsEl)return;
   chipsEl.innerHTML='';
@@ -1116,7 +1120,7 @@ function showResult(idea,tier,cat,noPush,noScroll){
   saveCurrent();
 }
 function saveCurrent(){
-  try{localStorage.setItem('pp-current',JSON.stringify({text:document.getElementById('result').value,idea:document.getElementById('idea').value,tier:currentTier,cat:lastCat}));}catch(e){}
+  try{localStorage.setItem('pp-current',JSON.stringify({text:document.getElementById('result').value,idea:document.getElementById('idea').value,tier:currentTier,cat:lastCat}));noteSaveOk();}catch(e){warnSaveFail();}
 }
 function restoreCurrent(){
   var c=null;try{c=JSON.parse(localStorage.getItem('pp-current')||'null');}catch(e){}
@@ -1131,14 +1135,14 @@ var recent=[];try{recent=JSON.parse(localStorage.getItem('pp-recent')||'[]');if(
 function pushRecent(item){
   recent=recent.filter(function(r){return r.text!==item.text;});
   recent.unshift(item);recent=recent.slice(0,3);
-  try{localStorage.setItem('pp-recent',JSON.stringify(recent));}catch(e){}renderRecent();
+  try{localStorage.setItem('pp-recent',JSON.stringify(recent));noteSaveOk();}catch(e){warnSaveFail();}renderRecent();
 }
 function renderRecent(){
   var el=document.getElementById('recentList');if(!el)return;
   var m=G().msgs;
   el.innerHTML=recent.map(function(r,i){return '<li>'+r.text.replace(/</g,'&lt;').slice(0,80)+'... <button class="secondary" onclick="loadRecent('+i+')">'+m.useThis+'</button> <button class="secondary" onclick="delRecent('+i+')">'+m.del+'</button></li>';}).join('')||'<li class="note">'+m.noRecent+'</li>';
 }
-function delRecent(i){if(!confirm(G().msgs.delRecentQ))return;recent.splice(i,1);try{localStorage.setItem('pp-recent',JSON.stringify(recent));}catch(e){}renderRecent();}
+function delRecent(i){if(!confirm(G().msgs.delRecentQ))return;recent.splice(i,1);try{localStorage.setItem('pp-recent',JSON.stringify(recent));noteSaveOk();}catch(e){warnSaveFail();}renderRecent();}
 function loadRecent(i){
   var r=recent[i];if(!r)return;
   currentFull=r.text;baseFull=currentFull;currentTier=r.tier;
@@ -1218,7 +1222,7 @@ function makeLonger(){
 var my=[];try{my=JSON.parse(localStorage.getItem('pp-my')||'[]');if(!Array.isArray(my))my=[];}catch(e){my=[];}
 var myDates=[];try{myDates=JSON.parse(localStorage.getItem('pp-my-dates')||'[]');if(!Array.isArray(myDates))myDates=[];}catch(e){myDates=[];}
 while(myDates.length<my.length)myDates.push('');
-function storeMy(){try{localStorage.setItem('pp-my',JSON.stringify(my));localStorage.setItem('pp-my-dates',JSON.stringify(myDates));return true;}catch(e){return false;}}
+function storeMy(){try{localStorage.setItem('pp-my',JSON.stringify(my));localStorage.setItem('pp-my-dates',JSON.stringify(myDates));noteSaveOk();return true;}catch(e){saveFailWarned=true;return false;}}
 function savedTitle(p){var line=(p.split('\n')[0]||'Prompt').replace(/^(Goal|Objetivo|Objectif|Ziel):\s*/,'');return line.length>70?line.slice(0,70)+'\u2026':line;}
 function renderMy(){
   var m=G().msgs;
@@ -1236,10 +1240,10 @@ document.getElementById('result').addEventListener('input',function(){
   saveCurrent();
   document.getElementById('checkLine').textContent=checkText(checkFor(this.value));
 });
-function applyLang(l){
+function applyLang(l,quiet){
   if(!UI[l])l='en';
   curLang=l;
-  try{localStorage.setItem('pp-lang',l);}catch(e){}
+  try{localStorage.setItem('pp-lang',l);noteSaveOk();}catch(e){if(!quiet)warnSaveFail();}
   if(document.documentElement)document.documentElement.lang=l;
   document.title=T().title;
   var dict=T();
@@ -1250,7 +1254,7 @@ function applyLang(l){
   document.querySelectorAll('[data-lang]').forEach(function(b){b.className='langbtn'+(b.getAttribute('data-lang')===l?' selected':'');});
   buildChips();renderMy();renderRecent();
 }
-buildChips();renderMy();renderRecent();restoreCurrent();applyLang(curLang);
+buildChips();renderMy();renderRecent();restoreCurrent();applyLang(curLang,true);
 </script>
 <script data-goatcounter="https://georgestriderbuilds.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 <script>
@@ -1269,7 +1273,7 @@ const STARTER_RULES = [
 ];
 function blankDB(){return {contracts:[],rules:STARTER_RULES.slice(),asks:[],filled:[],plan:{},tracker:[],autopsies:[],checklist:{},bookChapter:null};}
 function loadDB(){try{const raw=localStorage.getItem(LS_KEY);if(raw){const d=JSON.parse(raw);const b=blankDB();for(const k in b)if(d[k]===undefined)d[k]=b[k];return d;}}catch(e){}return blankDB();}
-function saveDB(){try{localStorage.setItem(LS_KEY,JSON.stringify(DB));return true;}catch(e){return false;}}
+function saveDB(quiet){try{localStorage.setItem(LS_KEY,JSON.stringify(DB));noteSaveOk();return true;}catch(e){if(!quiet)warnSaveFail();return false;}}
 function lines(id){return $(id).value.split("\n").map(s=>s.trim()).filter(Boolean);}
 function download(name,text){const b=new Blob([text],{type:"text/markdown"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
 function copyText(t,btn){const done=()=>{if(btn){const o=btn.textContent;btn.textContent="Copied ✓";setTimeout(()=>btn.textContent=o,1400);}};
@@ -1630,7 +1634,7 @@ function openTpl(id){
   if(TPL_EXAMPLES[t.id]&&$("tf_example")){$("tf_example").addEventListener("click",()=>{const ex=TPL_EXAMPLES[t.id];t.fields.forEach(fd=>{if(ex[fd.k]!==undefined)$("tf_"+fd.k).value=ex[fd.k];});$("tf_msg").textContent="Example filled in — edit it into yours, then Build it.";});}
   $("tf_build").addEventListener("click",()=>{const v={};t.fields.forEach(fd=>v[fd.k]=$( "tf_"+fd.k).value);$("tf_out").value=t.build(v);$("tf_msg").textContent="";});
   $("tf_copy").addEventListener("click",e=>{if(!$("tf_out").value)$("tf_build").click();copyText($("tf_out").value,e.target);});
-  $("tf_save").addEventListener("click",()=>{if(!$("tf_out").value)$("tf_build").click();DB.filled.push({title:t.title,text:$("tf_out").value,at:Date.now()});$("tf_msg").textContent=saveDB()?"Saved to this device (filled copies live in your exported playbook data).":"Could not save on this device (storage full or blocked). Export your playbook data to keep it.";renderHome();});
+  $("tf_save").addEventListener("click",()=>{if(!$("tf_out").value)$("tf_build").click();DB.filled.push({title:t.title,text:$("tf_out").value,at:Date.now()});$("tf_msg").textContent=saveDB(true)?"Saved to this device (filled copies live in your exported playbook data).":"Could not save on this device (storage full or blocked). Export your playbook data to keep it.";renderHome();});
   ppScroll("sec-templates");
 }
 
@@ -1682,8 +1686,8 @@ function wireContract(){
     const o=readContractForm();const msg=$("c_msg");
     if(!o.area){msg.textContent="Give the area a name first.";return;}
     if(!$("c_amtest").checked){msg.textContent="The 3 a.m. test first: say the worst plausible outcome out loud, then check the box.";return;}
-    o.text=contractText(o);o.at=Date.now();DB.contracts.push(o);saveDB();msg.textContent="";$("c_out").value=o.text;
-    renderContracts();renderHome();alert("Contract saved to your playbook.");go("playbook");
+    o.text=contractText(o);o.at=Date.now();DB.contracts.push(o);var ok=saveDB(true);msg.textContent="";$("c_out").value=o.text;
+    renderContracts();renderHome();alert(ok?"Contract saved to your playbook.":"Could not save on this device (storage full or blocked). The contract is here for this session only \u2014 copy it to keep it.");go("playbook");
   });
 }
 /* ================= Playbook renders ================= */
@@ -1720,16 +1724,16 @@ function wirePlaybook(){
     const ask=$("i_ask").value.trim();const msg=$("i_msg");
     if(!ask){msg.textContent="Name the ask first.";return;}
     const askObj={ask:ask,tier:suggestTier(),gate:$("i_gate").value,missing:$("i_missing").value};
-    DB.asks.push(askObj);saveDB();$("i_ask").value="";msg.textContent="";
+    DB.asks.push(askObj);var ok=saveDB(true);$("i_ask").value="";msg.textContent=ok?"":"Could not save on this device (storage full or blocked). This ask is here for this session only.";
     renderAsks();renderHome();
-    $("i_next").innerHTML='<div class="card" style="border-color:var(--jade)"><h3>Ask saved. Now gate it.</h3><p>Turn this ask into your first Delegation Contract — the same ask, with a mandate, approval gates, and never-lines around it. The builder starts with your ask and the starter never-lines already in place.</p><div class="row"><button id="i_contractBtn">Build my first contract →</button></div></div>';
+    $("i_next").innerHTML='<div class="card" style="border-color:var(--jade)"><h3>'+(ok?"Ask saved. Now gate it.":"Ask added for this session only. Now gate it.")+'</h3><p>Turn this ask into your first Delegation Contract — the same ask, with a mandate, approval gates, and never-lines around it. The builder starts with your ask and the starter never-lines already in place.</p><div class="row"><button id="i_contractBtn">Build my first contract →</button></div></div>';
     $("i_contractBtn").addEventListener("click",()=>startContractFromAsk(askObj));
   });
   $("exportJsonBtn").addEventListener("click",()=>download("my-playbook-data.json",JSON.stringify(DB,null,2)));
   $("importJsonBtn").addEventListener("click",()=>$("importFile").click());
   $("importFile").addEventListener("change",e=>{
     const f=e.target.files[0];if(!f)return;const r=new FileReader();
-    r.onload=()=>{try{const d=JSON.parse(r.result);const b=blankDB();for(const k in b)DB[k]=d[k]!==undefined?d[k]:b[k];var ok=saveDB();renderAll();$("dataMsg").textContent=ok?"Imported. Your playbook is restored.":"Imported for this session only — could not save on this device (storage full or blocked).";}catch(err){$("dataMsg").textContent="That file didn't parse as playbook data.";}};
+    r.onload=()=>{try{const d=JSON.parse(r.result);const b=blankDB();for(const k in b)DB[k]=d[k]!==undefined?d[k]:b[k];var ok=saveDB(true);renderAll();$("dataMsg").textContent=ok?"Imported. Your playbook is restored.":"Imported for this session only — could not save on this device (storage full or blocked).";}catch(err){$("dataMsg").textContent="That file didn't parse as playbook data.";}};
     r.readAsText(f);
   });
 }
@@ -1955,7 +1959,7 @@ function wireTools(){
   document.querySelectorAll("[data-toolbtn]").forEach(b=>b.addEventListener("click",()=>showTool(b.dataset.toolbtn)));
   $("a_saveBtn").addEventListener("click",()=>{
     const a={prompt:$("a_prompt").value,goal:$("a_goal").value,limits:$("a_limits").value,check:$("a_check").value,stop:$("a_stop").value,output:$("a_output").value,fix:$("a_fix").value,at:Date.now()};
-    a.verdict=$("a_verdict").value;DB.autopsies.unshift(a);var ok=saveDB();renderAutopsies();alert(ok?"Autopsy saved.":"Could not save on this device (storage full or blocked).");});
+    a.verdict=$("a_verdict").value;DB.autopsies.unshift(a);var ok=saveDB(true);renderAutopsies();alert(ok?"Autopsy saved.":"Could not save on this device (storage full or blocked).");});
   $("checklistReset").addEventListener("click",()=>{DB.checklist={};saveDB();renderChecklist();});
   $("trkAddBtn").addEventListener("click",()=>{const v=$("trkName").value.trim();if(!v)return;DB.tracker.push({name:v,stage:STAGES[0],runs:0});$("trkName").value="";saveDB();renderTracker();});
   $("exportPackBtn").addEventListener("click",exportPack);
@@ -2013,8 +2017,8 @@ function renderWorksheets(){
   const gp=$("wsGotoPlan");if(gp)gp.addEventListener("click",()=>ppScroll("sec-plan"));
   const ar=$("wsAddRules");if(ar)ar.addEventListener("click",()=>{
     const chosen=((wsStore().ws4||{}).sel||[]).map(i=>WS_RULES[i]).filter(r=>!DB.rules.includes(r));
-    DB.rules=DB.rules.concat(chosen);saveDB();if(typeof renderRules==="function")renderRules();
-    $("wsRuleMsg").textContent=chosen.length?("Added "+chosen.length+" rule(s) to My Playbook."):"Nothing new selected.";
+    DB.rules=DB.rules.concat(chosen);var ok=saveDB(true);if(typeof renderRules==="function")renderRules();
+    $("wsRuleMsg").textContent=!ok?"Could not save on this device (storage full or blocked). The rules are here for this session only.":(chosen.length?("Added "+chosen.length+" rule(s) to My Playbook."):"Nothing new selected.");
   });
 }
 
